@@ -3,7 +3,7 @@ server:
   shutdown: graceful
 spring:
   application:
-     name: Inventory_Service
+     name: inventory-service
 
   datasource:
     url: jdbc:oracle:thin:@localhost:1521/XEPDB1
@@ -26,14 +26,22 @@ spring:
     enabled: false
     locations: classpath:db/migration
     baseline-on-migrate: true
-  Kafka:
+  # Keycloak JWT validation
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/shopwise
+  kafka:
     bootstrap-servers: localhost:9092
 
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
     consumer:
       group-id: inventory-service-group
+      auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
@@ -41,22 +49,54 @@ spring:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
         spring.json.value.default.type: org.shopwise.com.event.OrderCreatedEvent
         spring.json.use.type.headers: false
+        enable-auto-commit: false
 
-      auto-offset-reset: earliest
+
+    template:
+      observation-enabled: true
+
+    listener:
+      observation-enabled: true
+      ack-mode: manual
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,metrics
+
   endpoint:
     health:
       probes:
         enabled: true
+
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: true
+
+  opentelemetry:
+    resource-attributes:
+      "service.name": inventory-service
+      "service.namespace": shopwise
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
 logging:
   level:
     com.product: INFO
     org.hibernate.SQL: INFO
+  pattern:
+    correlation: "[${spring.application.name:application},%X{traceId:-},%X{spanId:-}] "
 
 
 eureka:

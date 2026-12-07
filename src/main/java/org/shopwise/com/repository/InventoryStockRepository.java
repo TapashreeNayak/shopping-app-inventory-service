@@ -7,9 +7,24 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+
+
+import java.util.Optional;
+
 @Repository
 public interface InventoryStockRepository
         extends JpaRepository<InventoryStock, Long> {
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT i
+        FROM InventoryStock i
+        WHERE i.productId = :productId
+    """)
+    Optional<InventoryStock> findByProductIdForUpdate( @Param("productId") Long productId );
 
     @Modifying
     @Query("""
@@ -23,4 +38,5 @@ public interface InventoryStockRepository
             @Param("productId") Long productId,
             @Param("quantity") Integer quantity
     );
+
 }

@@ -3,6 +3,8 @@ package org.shopwise.com.messages;
 import org.shopwise.com.event.InventoryResponseEvent;
 import org.shopwise.com.utils.KafkaConfigProperties;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
@@ -11,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 public class InventoryKafkaProducer {
-
+    private static final Logger log = LoggerFactory.getLogger(InventoryKafkaProducer.class);
     private final KafkaTemplate<String, InventoryResponseEvent> kafkaTemplate;
 
     public InventoryKafkaProducer(
@@ -29,7 +31,7 @@ public class InventoryKafkaProducer {
                             event
                     ).get(10, TimeUnit.SECONDS);
 
-            System.out.println(
+            log.info(
                     "Inventory response published successfully. "
                             + "Order ID: " + event.getOrderId()
                             + ", Partition: "
@@ -40,9 +42,10 @@ public class InventoryKafkaProducer {
 
         } catch (Exception ex) {
 
-            System.err.println(
-                    "Failed to publish inventory response. Order ID: "
-                            + event.getOrderId()
+            log.error(
+                    "Failed to publish inventory response. Order ID: {}",
+                    event.getOrderId(),
+                    ex
             );
 
             throw new RuntimeException(

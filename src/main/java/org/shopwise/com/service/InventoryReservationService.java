@@ -1,48 +1,52 @@
 package org.shopwise.com.service;
 
-
 import org.shopwise.com.entity.InventoryReservation;
 import org.shopwise.com.event.OrderCreatedEvent;
-import org.shopwise.com.exception.InsufficientInventoryException;
 import org.shopwise.com.repository.InventoryReservationRepository;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
 
 @Service
 public class InventoryReservationService {
 
     private final InventoryReservationRepository reservationRepository;
-    private final InventoryReservationTransactionService transactionService;
+    private final InventoryStockService stockService;
 
     public InventoryReservationService(
             InventoryReservationRepository reservationRepository,
-            InventoryReservationTransactionService transactionService) {
+            InventoryStockService stockService) {
 
         this.reservationRepository = reservationRepository;
-        this.transactionService = transactionService;
+        this.stockService = stockService;
     }
 
-    public InventoryReservation reserveInventory(OrderCreatedEvent event) {
+    public InventoryReservation reserveInventory(
+            OrderCreatedEvent event) {
 
-        // Check whether reservation already exists
-        var existing = reservationRepository.findByOrderId(event.getOrderId());
+        // Business-level duplicate protection.
+        var existing = reservationRepository.findByOrderId(
+                event.getOrderId()
+        );
 
         if (existing.isPresent()) {
             return existing.get();
         }
 
-        try {
-            return transactionService.reserveAndSave(event);
+        boolean stockAvailable = stockService.deductStock(event);
 
-        } catch (InsufficientInventoryException ex) {
+        InventoryReservation reservation =
+                new InventoryReservation();
 
-            // Stock deduction transaction has rolled back.
-            InventoryReservation rejected = new InventoryReservation();
+        reservation.setOrderId(event.getOrderId());
+        reservation.setOrderNumber(event.getOrderNumber());
 
-            rejected.setOrderId(event.getOrderId());
-            rejected.setOrderNumber(event.getOrderNumber());
-            rejected.setReservationStatus("REJECTED");
+        reservation.setReservationStatus(
+                stockAvailable ? "RESERVED" : "REJECTED"
+        );
 
-            return reservationRepository.save(rejected);
-        }
+        reservation.setCreatedAt(LocalDateTime.now());
+
+        return reservationRepository.save(reservation);
     }
 }
